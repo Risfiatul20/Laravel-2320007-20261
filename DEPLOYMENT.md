@@ -1,114 +1,168 @@
-# 🚀 Panduan Deploy Backend Laravel ke Railway.app
+# Panduan Deploy Backend Laravel ke Railway
 
-## Persiapan Sudah Selesai ✅
-- Procfile ✅
-- nixpacks.toml ✅
-- .gitignore sudah benar ✅
+Panduan ini mengikuti builder **Railpack** yang sekarang dipakai Railway. Jangan memakai `php artisan serve` untuk production dan jangan memakai `nixpacks.toml` lama.
 
-## Langkah Deploy ke Railway
+## 1. Persiapan yang sudah ada di repo
 
-### 1. Sign Up Railway
-1. Buka https://railway.app
-2. Click **Login** → **Login with GitHub**
-3. Authorize Railway ke GitHub account Anda
+- `php.ini` root untuk upload foto 5 MB (`upload_max_filesize = 8M`, `post_max_size = 10M`).
+- `composer.json` sudah mewajibkan `ext-gd`, `ext-exif`, `ext-fileinfo`, dan `ext-pdo_mysql`, sehingga Railpack memasang ekstensi tersebut otomatis.
+- `storage:link`, migrasi, dan optimasi cache Laravel dijalankan otomatis oleh Railpack saat container start.
+- File `nixpacks.toml` dan `Procfile` lama sudah dihapus karena tidak dipakai Railpack.
 
-### 2. Create New Project
-1. Di dashboard Railway, click **New Project**
-2. Pilih **Deploy from GitHub repo**
-3. Authorize Railway untuk akses repositories
-4. Pilih repository: **Laravel-2320007-20261**
-5. Click **Deploy Now**
+## 2. Push backend ke GitHub
 
-### 3. Add MySQL Database
-1. Click **+ New** di project
-2. Pilih **Database** → **Add MySQL**
-3. Database akan otomatis dibuat dan connected
+Railway melakukan deploy dari repository GitHub, bukan dari file lokal yang belum di-commit.
 
-### 4. Configure Environment Variables
-Click tab **Variables** di Laravel service, tambahkan:
+```bash
+cd RisfiatulAppApi
+git add .
+git commit -m "Siapkan backend untuk deploy Railway"
+git push origin main
+```
+
+Pastikan file berikut ikut ter-push:
+
+- `app/Http/Controllers/Api/ProfileController.php`
+- `app/Services/ProfilePhotoService.php`
+- `routes/api.php`
+- `php.ini`
+- `composer.json` dan `composer.lock`
+
+## 3. Buat project Railway
+
+1. Buka https://railway.com dan login dengan GitHub.
+2. Klik **New Project** → **Deploy from GitHub repo**.
+3. Pilih repository backend: `Laravel-2320007-20261`.
+4. Railway akan mendeteksi Laravel lewat file `artisan`.
+5. Klik **Deploy**.
+
+## 4. Tambahkan MySQL
+
+1. Di canvas project, klik **+ New** → **Database** → **MySQL**.
+2. Tunggu sampai service MySQL berstatus aktif.
+3. Buka service Laravel → tab **Variables**, lalu tambahkan variabel berikut. Nilai `${{...}}` akan mengambil variabel dari service MySQL.
 
 ```env
-APP_NAME=RisfiatulAdawiyah
+APP_NAME=RisfiatulApp
 APP_ENV=production
-APP_KEY=base64:GENERATE_INI_NANTI
 APP_DEBUG=false
-APP_URL=${{RAILWAY_PUBLIC_DOMAIN}}
+APP_KEY=base64:GANTI_DENGAN_HASIL_KEY_GENERATE
+APP_URL=https://domain-backend-anda.up.railway.app
 
 DB_CONNECTION=mysql
-DB_HOST=${{MYSQLHOST}}
-DB_PORT=${{MYSQLPORT}}
-DB_DATABASE=${{MYSQLDATABASE}}
-DB_USERNAME=${{MYSQLUSER}}
-DB_PASSWORD=${{MYSQLPASSWORD}}
+DB_HOST=${{MySQL.MYSQLHOST}}
+DB_PORT=${{MySQL.MYSQLPORT}}
+DB_DATABASE=${{MySQL.MYSQLDATABASE}}
+DB_USERNAME=${{MySQL.MYSQLUSER}}
+DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
 
 FILESYSTEM_DISK=public
 SESSION_DRIVER=database
+CACHE_STORE=database
 QUEUE_CONNECTION=database
+
+LOG_CHANNEL=stderr
+LOG_LEVEL=warning
+RAILPACK_PHP_EXTENSIONS=gd,exif,zip
 ```
 
-**PENTING:** Railway akan auto-inject variabel MySQL (MYSQLHOST, MYSQLPORT, dll)
+> Nama service MySQL bisa berbeda. Sesuaikan `MySQL` pada `${{...}}` dengan nama service yang muncul di Railway.
 
-### 5. Generate APP_KEY
-Di terminal lokal:
+### Generate APP_KEY
+
+Jalankan di lokal, lalu copy hasilnya ke variable `APP_KEY`:
+
 ```bash
-cd d:\mobile2_2320007_20262\mobile2_2320007_20262\RisfiatulAppApi
 php artisan key:generate --show
 ```
-Copy hasilnya (misal: `base64:xxxxx`) dan paste ke variable `APP_KEY`
 
-### 6. Enable Public Domain
-1. Di Laravel service, click tab **Settings**
-2. Scroll ke **Networking**
-3. Click **Generate Domain**
-4. Dapat URL seperti: `risfiatul-app-production.up.railway.app`
-5. Copy URL ini untuk update mobile app nanti
+Jangan memakai `APP_KEY` dari `.env` lokal untuk production.
 
-### 7. Deploy & Monitor
-1. Railway akan otomatis build & deploy (5-10 menit)
-2. Monitor di tab **Deployments**
-3. Jika sukses, status akan **Success ✓**
-4. Check logs di tab **Logs**
+## 5. Tambahkan volume untuk foto profil
 
-### 8. Test API Endpoints
-Buka browser dan test:
-- `https://your-app.up.railway.app/api/register` (POST)
-- `https://your-app.up.railway.app/api/login` (POST)
+Railway memakai filesystem sementara. Tanpa volume, foto yang diupload akan hilang saat redeploy.
 
-Gunakan Postman/Insomnia untuk test POST requests.
+1. Buka service Laravel → **Settings** → **Volumes**.
+2. Klik **Add Volume**.
+3. Mount path: `/app/storage/app/public`.
+4. Simpan dan redeploy.
 
-## Troubleshooting
+Dengan volume ini, `Storage::disk('public')` dan symlink `public/storage` tetap menyimpan foto meskipun container restart.
 
-### Error "No application encryption key"
-- Generate APP_KEY dengan `php artisan key:generate --show`
-- Tambahkan ke Railway Variables
+## 6. Buat domain publik
 
-### Error "Storage link failed"
-- Sudah ditangani di Procfile dengan `php artisan storage:link --force`
+1. Buka service Laravel → **Settings** → **Networking**.
+2. Klik **Generate Domain**.
+3. Copy domain yang didapat, misalnya `https://risfiatul-app.up.railway.app`.
+4. Kembali ke **Variables**, ubah `APP_URL` menjadi domain tersebut.
+5. Redeploy.
 
-### Error "Class not found"
-- Railway akan auto-run `composer install`
-- Check logs untuk detail error
+## 7. Verifikasi backend
 
-### Database Migration Error
-- Check MySQL service sudah running
-- Check DB credentials di Variables
+Buka di browser:
 
-## Update Backend (Setelah Deploy)
-Setiap kali push ke GitHub:
-```bash
-git add .
-git commit -m "Update backend"
-git push origin main
+```text
+https://domain-backend-anda.up.railway.app/up
 ```
-Railway akan otomatis re-deploy!
 
-## URL Production
-Setelah deploy berhasil, Anda akan dapat:
-- Backend URL: `https://your-app.up.railway.app`
-- API Base: `https://your-app.up.railway.app/api`
+Respons yang diharapkan: HTTP 200.
 
-## Next Steps
-1. ✅ Deploy backend berhasil
-2. ⏳ Update API_BASE_URL di mobile app
-3. ⏳ Test API dari mobile app
-4. ⏳ Deploy mobile app dengan EAS
+Test endpoint API dengan Postman/Insomnia:
+
+```text
+POST https://domain-backend-anda.up.railway.app/api/register
+POST https://domain-backend-anda.up.railway.app/api/login
+GET  https://domain-backend-anda.up.railway.app/api/profile
+```
+
+Gunakan header:
+
+```text
+Accept: application/json
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+## 8. Hubungkan frontend
+
+Setelah backend punya domain HTTPS, isi `EXPO_PUBLIC_API_URL` di `eas.json` pada profile `preview` dan `production`:
+
+```json
+"env": {
+  "EXPO_PUBLIC_API_URL": "https://domain-backend-anda.up.railway.app/api"
+}
+```
+
+Lalu build APK:
+
+```bash
+npx eas-cli login
+npx eas-cli init
+npx eas-cli build --platform android --profile preview
+```
+
+## 9. Troubleshooting
+
+### `No application encryption key has been specified`
+
+`APP_KEY` belum diisi atau formatnya salah. Generate ulang dengan `php artisan key:generate --show`.
+
+### Build gagal karena ekstensi PHP
+
+Pastikan `composer.json` sudah berisi `ext-gd`, `ext-exif`, `ext-fileinfo`, dan `ext-pdo_mysql`, lalu push ulang. Railway akan rebuild dari awal.
+
+### Upload foto gagal / foto hilang
+
+- Pastikan volume sudah dimount ke `/app/storage/app/public`.
+- Pastikan `php.ini` ikut ter-commit.
+- Cek log Railway: **Deployments** → **View Logs**.
+
+### Migrasi gagal
+
+- Pastikan service MySQL sudah aktif.
+- Cek kembali `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
+- Jangan set `RAILPACK_SKIP_MIGRATIONS=true` kecuali memang ingin menjalankan migrasi manual.
+
+### Log tidak muncul
+
+Gunakan `LOG_CHANNEL=stderr` agar log Laravel langsung masuk ke Railway.
